@@ -88,7 +88,7 @@ export async function importBackup(file) {
     photos.push({ id: text(p.id), placeId: text(p.placeId), name: text(p.name), caption: text(p.caption),
       createdAt: Number(p.createdAt) || Date.now(),
       folderId: text(p.folderId), visitFrom: day(p.visitFrom), visitTo: day(p.visitTo),
-      kind: text(p.kind), palette: colours(p.palette), onLandmark: typeof p.onLandmark === 'boolean' ? p.onLandmark : undefined,
+      kind: text(p.kind), palette: colours(p.palette),
       blob: await fromDataURL(p.blob), thumb: await fromDataURL(p.thumb) });
   }
   for (const p of places) await savePlace(p);

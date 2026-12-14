@@ -4,18 +4,12 @@ import { groupByFolder } from './folders.js';
 export const MAX_FLOORS = 10;
 
 /**
- * photo.onLandmark: true = the user picked it, false = the user left it out, undefined = not decided yet.
- * Picked photos come first; undecided ones fill the floors that are left, taking turns between folders
- * so that every folder can be seen. Returned folder by folder, in the order of the album.
+ * Every photo adds a floor until there are ten; photos added after that change nothing.
+ * Floors of the same folder stand together, on a plate in the folder's colour.
  */
 export function floorPhotos(photos, folders) {
-  const picked = photos.filter(p => p.onLandmark === true).slice(0, MAX_FLOORS);
-  const groups = groupByFolder(photos.filter(p => p.onLandmark === undefined), folders).map(g => g.photos);
-  const turns = [];
-  for (let i = 0; groups.some(g => i < g.length); i++) for (const g of groups) if (i < g.length) turns.push(g[i]);
-  const rest = turns.slice(0, MAX_FLOORS - picked.length);
-  const chosen = new Set([...picked, ...rest]);
-  return groupByFolder(photos, folders).flatMap(g => g.photos).filter(p => chosen.has(p));
+  const first = [...photos].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, MAX_FLOORS);
+  return groupByFolder(first, folders).flatMap(g => g.photos);
 }
 
 const BRICK_COLOURS = ['#d9503f', '#e8943a', '#f2c85b', '#a9d176', '#5f9a55', '#4fa9c6', '#4a86b8',

@@ -65,7 +65,7 @@ const FLOORS = {
 
 export function buildTowerMesh(floors) {
   if (!floors.length) return null;
-  const shown = floors.slice(0, MAX_FLOORS); // floors.js already chose them
+  const shown = floors.slice(0, MAX_FLOORS); // floors.js already stops at ten
   const b = new BrickBuilder();
   let y = 0;
   shown.forEach((f, i) => {

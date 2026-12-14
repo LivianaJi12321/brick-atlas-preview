@@ -1,7 +1,6 @@
 // The album window on the right: folders first, then the photos inside them.
-import { $, el, urlGroup, toast } from './dom.js';
+import { $, el, urlGroup } from './dom.js';
 import { t, placeName, dayRange, folderName } from '../i18n.js';
-import { floorPhotos, MAX_FLOORS } from '../floors.js';
 import { groupByFolder, sortFolders, addFolder, folderColour } from '../folders.js';
 import { dateFields } from './dates.js';
 import { createNotes } from './notes.js';
@@ -9,11 +8,11 @@ import { formatCoords } from '../geo.js';
 import * as store from '../data/store.js';
 
 /** onSave(place, photos): the place (its folders) and these photos changed and must be stored. */
-export function createPanel({ onClose, onFiles, onOpenPhoto, onPick, onSave, onRemovePlace }) {
+export function createPanel({ onClose, onFiles, onOpenPhoto, onSave, onRemovePlace }) {
   const root = $('#panel'), grid = $('#grid'), moveTo = $('#move-to'), urls = urlGroup();
   let place = null, photos = [], ticket = 0;
   let openId = null;  // id of the open folder, or null while all folders are shown
-  let picking = null; // { move: boolean, ids: Set } while the user is choosing photos
+  let picking = null; // Set of photo ids while the user is choosing photos to move
 
   $('#panel-close').onclick = onClose;
   $('#panel-input').onchange = e => { onFiles([...e.target.files], place, openId); e.target.value = ''; };
@@ -46,13 +45,12 @@ export function createPanel({ onClose, onFiles, onOpenPhoto, onPick, onSave, onR
     const open = groups.find(g => g.folder && g.folder.id === openId);
     if (!open) openId = null;
     root.classList.toggle('picking', !!picking);
-    $('#pick-start').hidden = !!picking || !!open || !photos.length;
     $('#pick-bar').hidden = !picking;
     if (picking) renderPickBar();
     urls.clear();
     if (picking) {
-      const shown = picking.move ? [open || groups.find(g => !g.folder)] : groups.filter(g => g.photos.length);
-      grid.replaceChildren(...shown.map(g => el('section', {}, g.folder && sectionName(g.folder), cards(g.photos))));
+      const { folder, photos: list } = open || groups.find(g => !g.folder);
+      grid.replaceChildren(el('section', {}, folder && sectionName(folder), cards(list)));
     } else if (open) {
       grid.replaceChildren(folderHead(open), open.photos.length ? cards(open.photos) : el('p', { className: 'fine', textContent: t('emptyFolder') }));
     } else {
@@ -71,7 +69,7 @@ export function createPanel({ onClose, onFiles, onOpenPhoto, onPick, onSave, onR
       const card = el('button', { type: 'button', className: 'card', onclick: () => (picking ? toggle(photo, card) : onOpenPhoto(place, list, i)) },
         el('img', { src: urls.make(photo.thumb), alt: photo.caption || photo.name, loading: 'lazy' }),
         el('span', { textContent: photo.caption || photo.name }));
-      if (picking) card.setAttribute('aria-pressed', picking.ids.has(photo.id));
+      if (picking) card.setAttribute('aria-pressed', picking.has(photo.id));
       return card;
     }));
   }
@@ -146,52 +144,38 @@ export function createPanel({ onClose, onFiles, onOpenPhoto, onPick, onSave, onR
     return form;
   }
 
-  // ---- choosing photos: for the landmark, or to move them ----------------
-  const moveButton = () => el('button', { type: 'button', className: 'link', textContent: t('movePhotos'), onclick: () => start(true, []) });
+  // ---- choosing photos to move -------------------------------------------
+  const moveButton = () => el('button', { type: 'button', className: 'link', textContent: t('movePhotos'), onclick: startMove });
 
-  function start(move, ids) {
-    picking = { move, ids: new Set(ids) };
-    if (move) {
-      const option = (value, textContent) => el('option', { value, textContent });
-      moveTo.replaceChildren(
-        ...sortFolders(place.folders).filter(f => f.id !== openId).map(f => option(f.id, folderName(f))),
-        option('new', `＋ ${t('newFolder')}`),
-        ...(openId ? [option('', t('noFolder'))] : []));
-    }
+  function startMove() {
+    picking = new Set();
+    const option = (value, textContent) => el('option', { value, textContent });
+    moveTo.replaceChildren(
+      ...sortFolders(place.folders).filter(f => f.id !== openId).map(f => option(f.id, folderName(f))),
+      option('new', `＋ ${t('newFolder')}`),
+      ...(openId ? [option('', t('noFolder'))] : []));
     render();
   }
 
   function renderPickBar() {
-    $('#pick-text').textContent = t(picking.move ? 'moveHint' : 'selectHint');
-    $('#pick-count').textContent = picking.move ? t('photos', picking.ids.size) : t('picked', picking.ids.size, MAX_FLOORS);
-    $('#move-line').hidden = !picking.move;
-    $('#pick-done').textContent = t(picking.move ? 'move' : 'done');
-    $('#pick-done').disabled = picking.move && !picking.ids.size;
+    $('#pick-text').textContent = t('moveHint');
+    $('#pick-count').textContent = t('photos', picking.size);
+    $('#pick-done').textContent = t('move');
+    $('#pick-done').disabled = !picking.size;
   }
 
   function toggle(photo, card) {
-    if (!picking.ids.delete(photo.id)) {
-      if (!picking.move && picking.ids.size >= MAX_FLOORS) return toast(t('selectFull'));
-      picking.ids.add(photo.id);
-    }
-    card.setAttribute('aria-pressed', picking.ids.has(photo.id));
+    if (!picking.delete(photo.id)) picking.add(photo.id);
+    card.setAttribute('aria-pressed', picking.has(photo.id));
     renderPickBar();
   }
 
-  $('#pick-start').onclick = () => start(false, floorPhotos(photos, place.folders).map(p => p.id));
   $('#pick-cancel').onclick = () => { picking = null; render(); };
   $('#pick-done').onclick = () => {
-    const { move, ids } = picking;
+    const ids = picking, folderId = moveTo.value === 'new' ? addFolder(place).id : moveTo.value;
     picking = null;
-    if (move) {
-      const folderId = moveTo.value === 'new' ? addFolder(place).id : moveTo.value;
-      openId = folderId || null; // show where the photos went
-      onSave(place, photos.filter(p => ids.has(p.id)).map(p => ({ ...p, folderId })));
-    } else {
-      photos.forEach(p => { p.onLandmark = ids.has(p.id); });
-      render();
-      onPick(photos);
-    }
+    openId = folderId || null; // show where the photos went
+    onSave(place, photos.filter(p => ids.has(p.id)).map(p => ({ ...p, folderId })));
   };
 
   return {

@@ -30,16 +30,6 @@ const panel = createPanel({
   onClose: closeAlbum,
   onFiles: (files, place, folderId) => addFiles(files, place, folderId),
   onOpenPhoto: (place, photos, i) => lightbox.open(place, photos, i),
-  onPick: async photos => {
-    try {
-      for (const photo of photos) await store.savePhoto(photo);
-      play('build', { bricks: Math.max(1, Math.min(8, photos.filter(p => p.onLandmark).length)) });
-    } catch (err) {
-      console.error(err);
-      toast(t('saveFailed'), 6000);
-    }
-    await refresh();
-  },
   onSave: async (place, photos) => {
     try {
       place.sample = false; // the user made it their own
