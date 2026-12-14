@@ -4,8 +4,6 @@
 
 Turn your travel photos into a little brick-built world. Spin the globe, and every place you have visited grows its own landmark. Click it to open the album.
 
-把旅行照片变成一颗积木小地球：去过的地方长出地标建筑，点击即可打开相册、写说明。
-
 ## Run it on your computer
 
 The site uses JavaScript modules, so opening `index.html` by double-clicking will not work. Start a tiny local server in this folder:
@@ -62,7 +60,7 @@ Performance ideas used here: tiles and scenery are *instanced* (one draw call pe
      for (let i = 0; i < 6; i++) b.cylinder(0, 1 + i * 1.5, 0, 1.2, 1.3, 1.5, i % 2 ? '#fff' : '#d9503f');
    },
    ```
-2. In `js/data/destinations.js`, add a line: `['Porto','波尔图','PT',41.15,-8.61,'lighthouse'],`
+2. In `js/data/destinations.js`, add a line: `['Porto','','PT',41.15,-8.61,'lighthouse'],`
 
 Places without their own landmark get a small town with a flag.
 
