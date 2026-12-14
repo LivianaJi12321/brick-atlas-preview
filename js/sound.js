@@ -62,6 +62,12 @@ export const recipes = {
     hiss(ctx, out, at, { from: 2200 * pitch, q: 2, peak: 0.22 + 0.3 * strength, length: 0.018 });
     tone(ctx, out, at, { type: 'triangle', from: 620 * pitch, to: 420 * pitch, peak: 0.12 + 0.14 * strength, length: 0.03 });
   },
+  /** The pointer is on a landmark: a brick comes loose, then a soft note slides up as the landmark rises. */
+  hover(ctx, out, at) {
+    hiss(ctx, out, at, { from: 3200, q: 1.5, peak: 0.14, length: 0.016 });
+    tone(ctx, out, at + 0.01, { from: 392, to: 587, peak: 0.2, length: 0.17 });
+    tone(ctx, out, at + 0.01, { type: 'triangle', from: 784, to: 1175, peak: 0.05, length: 0.12 });
+  },
   /** A landmark is chosen: a warm two-note pop, then soft air while the camera flies in. */
   open(ctx, out, at) {
     tone(ctx, out, at, { from: 523, peak: 0.42, length: 0.22 });

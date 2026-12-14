@@ -230,10 +230,18 @@ function onPickSurface(point, event) {
   };
 }
 
+let hoveredId = null, lastHoverSound = 0;
 function onHover(id, event) {
   const tip = $('#tooltip');
   const place = id && places.find(p => p.id === id);
   tip.hidden = !place;
+  // Once for each landmark the pointer arrives at, and not a whole burst when it sweeps across many
+  const now = performance.now();
+  if (place && id !== hoveredId && now - lastHoverSound > 90 && navigator.userActivation?.hasBeenActive !== false) {
+    lastHoverSound = now;
+    play('hover');
+  }
+  hoveredId = place ? id : null;
   if (!place) return;
   tip.textContent = placeName(place);
   tip.style.left = `${event.clientX}px`;
