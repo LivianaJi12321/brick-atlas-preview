@@ -2,6 +2,7 @@
 // To add accounts / cloud sync later, replace this file and keep the same functions.
 import { currentDatabase } from './account.js';
 import { byDay } from '../folders.js';
+import { withBothNames } from './destinations.js';
 
 let dbPromise;
 /** Call after signing in or out, so the next read opens that person's own globe. */
@@ -33,7 +34,7 @@ async function run(storeName, mode, action) {
   });
 }
 
-export const getPlaces = () => run('places', 'readonly', s => s.getAll());
+export const getPlaces = () => run('places', 'readonly', s => s.getAll()).then(list => list.map(withBothNames));
 export const savePlace = place => run('places', 'readwrite', s => s.put(place));
 export const getPhotos = placeId => run('photos', 'readonly', s => s.index('placeId').getAll(placeId))
   .then(list => list.sort(byDay));

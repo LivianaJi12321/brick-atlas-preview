@@ -18,7 +18,7 @@ export function pickPlace() {
     // Just the city name. When results share a name, the state or province tells them apart (Paris, Texas).
     // Results that would look identical are listed once; the best match comes first.
     const show = all => {
-      const key = p => `${fold(placeName(p))}|${p.cc}|${regionName(p)}`;
+      const key = p => `${fold(placeName(p))}|${p.cc}|${p.region || ''}`;
       const found = all.filter((p, i) => all.findIndex(o => key(o) === key(p)) === i);
       const names = found.map(p => fold(placeName(p)));
       list.replaceChildren(...found.map((p, i) => row(p, names.indexOf(names[i]) !== names.lastIndexOf(names[i]))));

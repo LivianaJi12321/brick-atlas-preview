@@ -1,5 +1,6 @@
 // Popular travel spots with their own landmark, plus city search for everywhere else.
 import { CITIES } from '../../data/cities.js';
+import { CITIES_ZH } from '../../data/cities-zh.js';
 import { ZH_CITIES } from '../../data/zh-cities.js';
 import { CN_CITIES } from '../../data/cn-cities.js';
 import { distanceKm } from '../geo.js';
@@ -31,17 +32,44 @@ const SPOTS = [
 
 // Lower-case, strip accents, and fold letters that don't decompose (ø, æ, ß ...) so "Tromso" finds "Tromsø".
 export const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i').trim();
+  .replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i').replace(/['’]/g, '').trim();
+const HAN = /\p{Script=Han}/u;
 const spots = SPOTS.map(([name, zh, cc, lat, lon, landmark]) => ({ name, zh, cc, lat, lon, landmark }));
 const rowByName = new Map();
 for (const row of CITIES) if (!rowByName.has(`${row[1]}|${row[0]}`)) rowByName.set(`${row[1]}|${row[0]}`, row); // the biggest one with that name
-const zhByRow = new Map(ZH_CITIES.map(c => [rowByName.get(`${c.cc}|${c.name}`), c.zh[0]]));
+const zhByRow = new Map(CITIES.map((row, i) => [row, CITIES_ZH[i]]));
+for (const c of ZH_CITIES) zhByRow.set(rowByName.get(`${c.cc}|${c.name}`), c.zh[0]); // checked by hand, so these win
 const cnByName = new Map();
 for (const c of CN_CITIES) cnByName.set(fold(c.name), [...(cnByName.get(fold(c.name)) || []), c]);
 /** For a city in China: the same city with its Chinese name and province. */
-const chinese = ([name, cc, lat, lon]) => (cc === 'CN' && cnByName.get(fold(name))?.find(c => distanceKm(c, { lat, lon }) < 40)) || null;
+const chinese = ([name, cc, lat, lon]) => {
+  if (cc !== 'CN') return null;
+  const km = c => distanceKm(c, { lat, lon });
+  // The world list calls some cities by a district or an old name; then the city around it is meant
+  return cnByName.get(fold(name))?.find(c => km(c) < 40) || CN_CITIES.filter(c => km(c) < 20).sort((a, b) => km(a) - km(b))[0] || null;
+};
 const toCity = row => ({ name: row[0], zh: zhByRow.get(row) || '', cc: row[1], lat: row[2], lon: row[3], landmark: 'town', ...chinese(row) });
 const zhCities = ZH_CITIES.map(c => ({ names: c.zh, city: { ...toCity(rowByName.get(`${c.cc}|${c.name}`) || [c.name, c.cc, ...c.at]), zh: c.zh[0] } }));
+
+/**
+ * Every saved place needs both names, so that all of them follow the language of the site.
+ * Places saved by older versions may have only one; look the other one up in the offline lists.
+ */
+export function withBothNames(place) {
+  if (HAN.test(place.zh) && !HAN.test(place.name)) return place;
+  const near = p => p.cc === place.cc && distanceKm(p, place) < 40;
+  if (HAN.test(place.name)) { // saved with a Chinese name only
+    const zh = place.name, city = [...spots, ...CN_CITIES, ...zhCities.map(c => c.city)].find(c => c.zh === zh && near(c));
+    return city ? { ...place, name: city.name, zh, region: city.region || place.region, regionZh: city.regionZh || place.regionZh } : { ...place, zh };
+  }
+  const remote = place.name.startsWith('Near '), name = fold(remote ? place.name.slice(5) : place.name);
+  const city = spots.find(s => fold(s.name) === name && near(s))
+    || cnByName.get(name)?.find(near)
+    || zhCities.find(c => fold(c.city.name) === name && near(c.city))?.city
+    || CITIES.filter(row => row[1] === place.cc && fold(row[0]) === name).map(toCity).find(c => c.zh && (remote || near(c)));
+  if (!city) return place;
+  return { ...place, zh: remote ? `${city.zh}附近` : city.zh, region: place.region || city.region || '', regionZh: place.regionZh || city.regionZh || '' };
+}
 
 export const spotByName = name => spots.find(s => s.name === name);
 
@@ -60,7 +88,7 @@ export function search(query, limit = 8) {
   for (const test of [n => n.startsWith(q), n => n.includes(q)]) {
     for (const row of CITIES) {
       if (results.length >= limit) return results;
-      if (!test(fold(row[0]))) continue;
+      if (!test(fold(row[0])) && !test(zhByRow.get(row))) continue;
       const city = toCity(row);
       if (!duplicate(city)) results.push(city);
     }
@@ -75,7 +103,6 @@ export function search(query, limit = 8) {
  * Uses the free Open-Meteo geocoding service. Only the typed text is sent; photos never leave the browser.
  */
 const GEO = 'https://geocoding-api.open-meteo.com/v1/';
-const HAN = /\p{Script=Han}/u;
 const ask = async (path, params) => {
   const res = await fetch(`${GEO}${path}?${new URLSearchParams({ format: 'json', ...params })}`);
   if (!res.ok) throw new Error(`geocoding ${res.status}`);
@@ -108,7 +135,7 @@ export async function searchOnline(query) {
     : await Promise.all([find(query, 'en'), find(query, 'zh').catch(() => [])]).then(([en, zh]) => ({ en, zh }));
   const zhById = new Map(zh.map(r => [r.id, r]));
   const shortZh = name => (name.length > 2 && HAN.test(name) ? name.replace(/[市町]$/, '') : name);
-  return en.filter(r => isTown(r) && (r.country_code !== 'CN' || r.population > 0 || HAN.test(query))).map(r => {
+  const found = en.filter(r => isTown(r) && (r.country_code !== 'CN' || r.population > 0 || HAN.test(query))).map(r => {
     const place = {
       name: r.name, zh: shortZh(zhById.get(r.id)?.name || ''), cc: r.country_code || '',
       region: r.admin1 || '', regionZh: (zhById.get(r.id)?.admin1 || '').split(' or ')[0],
@@ -120,6 +147,9 @@ export async function searchOnline(query) {
     if (known) place.landmark = known.landmark;
     return place;
   });
+  // Paris in Texas is 巴黎 too, even when the service has no Chinese name for it
+  const zhByName = new Map([...search(query), ...found].filter(p => p.cc !== 'CN' && HAN.test(p.zh)).reverse().map(p => [fold(p.name), p.zh]));
+  return found.map(p => (HAN.test(p.zh) || p.cc === 'CN' ? p : { ...p, zh: zhByName.get(fold(p.name)) || p.zh })).map(withBothNames);
 }
 
 /** Which place is this GPS point? Works fully offline. */
@@ -144,5 +174,6 @@ export function nearest(lat, lon) {
   }
   if (bestD < 80) return toCity(best);
   // Somewhere remote: keep the true coordinates and name it after the nearest city
-  return { name: `Near ${best[0]}`, cc: best[1], lat: +lat.toFixed(2), lon: +lon.toFixed(2), landmark: 'town' };
+  const { name, zh } = toCity(best);
+  return { name: `Near ${name}`, zh: zh && `${zh}附近`, cc: best[1], lat: +lat.toFixed(2), lon: +lon.toFixed(2), landmark: 'town' };
 }

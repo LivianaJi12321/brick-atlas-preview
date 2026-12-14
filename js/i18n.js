@@ -108,7 +108,11 @@ export function calendarWords(year, month) {
 /** A folder without a name is called by its dates. */
 export const folderName = f => f.name || (f.from ? dayRange(f.from, f.to || f.from) : t('untitled'));
 /** State or province, e.g. Texas. Empty when we don't know it. */
-export const regionName = p => (lang === 'zh' && p.regionZh) || p.region || '';
+export function regionName(p) {
+  if (lang !== 'zh') return p.region || '';
+  // Without a Chinese name for the state, the country (in Chinese) is better than a mix of languages
+  return /\p{Script=Han}/u.test(p.regionZh) ? p.regionZh : p.region ? countryName(p.cc) : '';
+}
 export function countryName(cc) {
   try { return new Intl.DisplayNames([lang], { type: 'region' }).of(cc); } catch { return cc || ''; }
 }
