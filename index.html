@@ -65,12 +65,17 @@
     <div class="scroll">
       <div class="title">
         <h2 id="panel-title"></h2>
-        <p class="coords"><i></i><span id="panel-coords"></span> · <span id="panel-country"></span></p>
+        <p class="coords"><i></i><span id="panel-coords"></span></p>
       </div>
       <div class="body">
-        <label class="eyebrow" for="note" data-i18n="note"></label>
-        <textarea id="note" rows="2" data-i18n-ph="noteHint"></textarea>
-        <div class="album-head"><span class="eyebrow" data-i18n="album"></span><span id="panel-count" class="pill"></span></div>
+        <div class="album-head"><span class="eyebrow" data-i18n="note"></span><button id="add-note" class="pill" type="button" data-i18n="addNote"></button></div>
+        <div id="notes"></div>
+        <div class="album-head"><span class="eyebrow" data-i18n="album"></span><span id="panel-count" class="pill"></span><button id="pick-start" class="pill" type="button" data-i18n="select" hidden></button></div>
+        <div id="pick-bar" hidden>
+          <p id="pick-text"></p>
+          <label id="move-line"><span data-i18n="moveTo"></span><select id="move-to"></select></label>
+          <div><strong id="pick-count" aria-live="polite"></strong><button id="pick-cancel" class="btn" type="button" data-i18n="cancel"></button><button id="pick-done" class="btn primary" type="button"></button></div>
+        </div>
         <label class="drop file">
           <strong>＋ <span data-i18n="upload"></span></strong><small data-i18n="uploadHint"></small>
           <input id="panel-input" type="file" accept="image/*,.heic,.heif" multiple>
@@ -92,7 +97,7 @@
       </div>
       <button id="lb-next" class="round" type="button" data-i18n-label="next">→</button>
     </div>
-    <button id="lb-remove" class="btn" type="button" data-i18n="removePhoto"></button>
+    <div class="lb-foot"><div class="line"><span data-i18n="date"></span><span id="lb-date"></span></div><button id="lb-remove" class="btn" type="button" data-i18n="removePhoto"></button></div>
   </dialog>
 
   <dialog id="review" class="sheet">
@@ -140,6 +145,6 @@
   <button id="add-here" class="btn primary" type="button" hidden></button>
   <div id="tooltip" hidden></div>
   <div id="toast" role="status" popover="manual" hidden></div>
-  <footer>Not affiliated with the LEGO Group · Map: Natural Earth · Cities: GeoNames (CC BY 4.0)</footer>
+  <footer>Not affiliated with the LEGO Group · Map: Natural Earth · Cities: GeoNames (CC BY 4.0), DataV.GeoAtlas / Amap</footer>
 </body>
 </html>

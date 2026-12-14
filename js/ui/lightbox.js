@@ -1,10 +1,11 @@
 // Full-size photo viewer with captions.
+import { datePicker } from './calendar.js';
 import { $, urlGroup } from './dom.js';
-import { t, placeName } from '../i18n.js';
+import { t, placeName, dayRange } from '../i18n.js';
 import * as store from '../data/store.js';
 
 export function createLightbox({ onChange }) {
-  const dialog = $('#lightbox'), image = $('#lb-image'), caption = $('#lb-caption'), urls = urlGroup();
+  const dialog = $('#lightbox'), image = $('#lb-image'), caption = $('#lb-caption'), date = $('#lb-date'), urls = urlGroup();
   let place, photos = [], index = 0;
 
   function render() {
@@ -13,8 +14,16 @@ export function createLightbox({ onChange }) {
     image.src = urls.make(photo.blob);
     image.alt = photo.caption || photo.name;
     caption.value = photo.caption || '';
+    const folder = place.folders?.find(f => f.id === photo.folderId);
+    const { from, to } = photo.visitFrom ? { from: photo.visitFrom, to: photo.visitTo } : folder || {};
+    date.replaceChildren(datePicker({ label: t('date'), value: photo.visitFrom || '', onPick: day => {
+      photo.visitFrom = photo.visitTo = day;
+      store.savePhoto(photo);
+      render();
+      date.querySelector('button').focus();
+    } }));
     $('#lb-title').textContent = `${placeName(place)} · ${index + 1} / ${photos.length}`;
-    $('#lb-name').textContent = [photo.name, photo.takenAt && new Date(photo.takenAt).toLocaleDateString()].filter(Boolean).join(' · ');
+    $('#lb-name').textContent = [photo.name, from && dayRange(from, to)].filter(Boolean).join(' · ');
     $('#lb-prev').disabled = index === 0;
     $('#lb-next').disabled = index === photos.length - 1;
   }

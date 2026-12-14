@@ -83,5 +83,6 @@ Accounts and cloud sync (e.g. Supabase or Firebase, by replacing `js/data/store.
 - [three.js](https://threejs.org) (MIT) and [exifr](https://github.com/MikeKovarik/exifr) (MIT), included in `vendor/`
 - Land shapes: [Natural Earth](https://www.naturalearthdata.com) (public domain)
 - City list: [GeoNames](https://www.geonames.org) (CC BY 4.0)
+- Cities in China: [DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector) (data from Amap)
 
 LEGO® is a trademark of the LEGO Group, which does not sponsor or endorse this project.

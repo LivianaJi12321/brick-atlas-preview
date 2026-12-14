@@ -4,8 +4,8 @@ export const SITE = { small: 'BRICK', name: 'Atlas' };
 export const GLOBE = {
   radius: 10,
   tileDeg: 2.1,          // size of one terrain brick (smaller = more detail, slower)
-  landmarkUnit: 0.14,   // world size of one landmark "stud unit"
-  minSeparation: 0.145,  // radians kept between neighbouring landmarks
+  landmarkUnit: 0.075,   // world size of one landmark "stud unit" (a landmark is about 7 units wide)
+  minSeparation: 0.054,  // radians kept between neighbouring landmarks (just enough for two to stand side by side)
   seed: 7,
 };
 

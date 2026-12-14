@@ -1,5 +1,14 @@
 const STRINGS = {
   en: {
+    chooseDay: 'Choose a day', calBack: 'Earlier', calNext: 'Later', calClear: 'Clear', calToday: 'Today',
+    addNote: '+ New note', deleteNote: 'Delete', confirmNote: 'Delete this note?', noDate: 'No date',
+    date: 'Date', from: 'From', to: 'To',
+    folder: 'Folder', newFolder: 'New folder', noFolder: 'No folder', folderName: 'Folder name', folderHint: 'Name, e.g. Spring trip', untitled: 'Untitled folder',
+    allFolders: 'All folders', loosePhotos: 'Not in a folder', emptyFolder: 'This folder is empty. Add photos above, or move some here.',
+    editFolder: 'Edit', deleteFolder: 'Delete folder', confirmFolder: n => `Delete the folder “${n}”? Its photos stay in the album.`,
+    movePhotos: 'Move photos', moveTo: 'Move to', move: 'Move', moveHint: 'Tap the photos you want to move.',
+    select: 'Select', done: 'Done', cancel: 'Cancel', picked: (n, max) => `${n} / ${max} selected`,
+    selectHint: 'Choose up to 10 photos for your landmark. Each one becomes a floor.', selectFull: 'Your landmark has 10 floors. Unselect one photo first.',
     soundOn: 'Turn sound on', soundOff: 'Turn sound off',
     guide: 'How to explore', guideStart: 'Start exploring',
     guideSpinTitle: 'Spin your globe', guideSpinText: 'Drag to turn it. Scroll or pinch to zoom.',
@@ -18,8 +27,8 @@ const STRINGS = {
     noResults: 'No match. Try the nearest bigger city.', album: 'TRAVEL ALBUM', photos: n => `${n} photo${n === 1 ? '' : 's'}`,
     note: 'About this place', noteHint: 'Write a few words about this trip…', upload: 'Add photos from this device', uploadHint: 'or drop them here',
     removePlace: 'Remove this place', confirmPlace: n => `Remove ${n} and all of its photos?`, removePhoto: 'Remove photo',
-    confirmPhoto: 'Remove this photo?', caption: 'Write a caption…', addHere: n => `Add ${n}`, review: 'Check the locations',
-    reviewText: 'Locations come from your photos. Change any that look wrong.', unknown: 'No location found', choose: 'Choose place',
+    confirmPhoto: 'Remove this photo?', caption: 'Write a caption…', addHere: n => `Add ${n}`, review: 'Check place and date',
+    reviewText: 'When were these photos taken? Leave the date empty if you don’t remember.', unknown: 'No location found', choose: 'Choose place',
     change: 'Change', save: 'Add to my globe', skipped: n => `${n} photo(s) without a place were not added.`,
     saved: n => `${n} photo(s) added`, reading: (i, n) => `Reading photo ${i} of ${n}…`,
     unreadable: n => `${n} file(s) couldn’t be opened. For iPhone HEIC photos, use Safari or export as JPEG.`,
@@ -29,6 +38,15 @@ const STRINGS = {
     close: 'Close', prev: 'Previous photo', next: 'Next photo',
   },
   zh: {
+    chooseDay: '选择日期', calBack: '往前', calNext: '往后', calClear: '清除', calToday: '今天',
+    addNote: '+ 写一条', deleteNote: '删除', confirmNote: '删除这条笔记？', noDate: '没有日期',
+    date: '日期', from: '从', to: '到',
+    folder: '文件夹', newFolder: '新建文件夹', noFolder: '不放进文件夹', folderName: '文件夹名字', folderHint: '起个名字，例如 春天的旅行', untitled: '未命名文件夹',
+    allFolders: '所有文件夹', loosePhotos: '没有放进文件夹', emptyFolder: '文件夹是空的。可以在上面添加照片，或移动照片进来。',
+    editFolder: '修改', deleteFolder: '删除文件夹', confirmFolder: n => `删除文件夹“${n}”？里面的照片会留在相册里。`,
+    movePhotos: '移动照片', moveTo: '移动到', move: '移动', moveHint: '点击想移动的照片。',
+    select: '选择照片', done: '完成', cancel: '取消', picked: (n, max) => `已选 ${n} / ${max}`,
+    selectHint: '最多选 10 张照片来搭地标。每张照片是一层。', selectFull: '地标最多 10 层，请先取消一张照片。',
     soundOn: '打开声音', soundOff: '关闭声音',
     guide: '怎么玩', guideStart: '开始探索',
     guideSpinTitle: '转动地球', guideSpinText: '拖动旋转，滚轮或双指缩放。',
@@ -47,8 +65,8 @@ const STRINGS = {
     noResults: '没有找到，试试附近的大城市（可用英文）。', album: '旅行相册', photos: n => `${n} 张照片`,
     note: '关于这个地方', noteHint: '写下这次旅行的回忆…', upload: '从本地上传照片', uploadHint: '或拖到这里',
     removePlace: '删除这个地点', confirmPlace: n => `删除 ${n} 和里面的所有照片？`, removePhoto: '删除照片',
-    confirmPhoto: '删除这张照片？', caption: '写一句说明…', addHere: n => `添加 ${n}`, review: '确认拍摄地点',
-    reviewText: '地点是从照片信息里读取的，不对可以修改。', unknown: '未找到位置信息', choose: '选择地点',
+    confirmPhoto: '删除这张照片？', caption: '写一句说明…', addHere: n => `添加 ${n}`, review: '确认地点和日期',
+    reviewText: '这些照片是什么时候拍的？不记得可以空着。', unknown: '未找到位置信息', choose: '选择地点',
     change: '修改', save: '放到我的地球上', skipped: n => `${n} 张没有选择地点的照片未添加。`,
     saved: n => `已添加 ${n} 张照片`, reading: (i, n) => `正在读取第 ${i} / ${n} 张…`,
     unreadable: n => `${n} 个文件无法打开。iPhone 的 HEIC 照片请用 Safari，或先导出为 JPEG。`,
@@ -72,6 +90,25 @@ export function toggleLang() {
   try { localStorage.setItem('lang', lang); } catch { /* ignore */ }
 }
 export const placeName = p => (lang === 'zh' && p.zh) || p.name;
+/** '2024-10-05', '2024-10-09' → "Oct 5 – 9, 2024" in the current language. */
+export function dayRange(from, to = from) {
+  const date = day => new Date(`${day}T12:00:00`);
+  const format = new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return from === to ? format.format(date(from)) : format.formatRange(date(from), date(to));
+}
+/** Month names, weekday letters (from Sunday) and the title for the calendar. */
+export function calendarWords(year, month) {
+  const format = (options, ...date) => new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', { timeZone: 'UTC', ...options }).format(Date.UTC(...date));
+  return {
+    title: format({ year: 'numeric', month: 'long' }, year, month, 1),
+    months: Array.from({ length: 12 }, (_, m) => format({ month: 'short' }, 2023, m, 1)),
+    weekdays: Array.from({ length: 7 }, (_, d) => format({ weekday: 'narrow' }, 2023, 0, d + 1)), // 1 Jan 2023 was a Sunday
+  };
+}
+/** A folder without a name is called by its dates. */
+export const folderName = f => f.name || (f.from ? dayRange(f.from, f.to || f.from) : t('untitled'));
+/** State or province, e.g. Texas. Empty when we don't know it. */
+export const regionName = p => (lang === 'zh' && p.regionZh) || p.region || '';
 export function countryName(cc) {
   try { return new Intl.DisplayNames([lang], { type: 'region' }).of(cc); } catch { return cc || ''; }
 }

@@ -1,5 +1,7 @@
 // Popular travel spots with their own landmark, plus city search for everywhere else.
 import { CITIES } from '../../data/cities.js';
+import { ZH_CITIES } from '../../data/zh-cities.js';
+import { CN_CITIES } from '../../data/cn-cities.js';
 import { distanceKm } from '../geo.js';
 
 // [name, 中文, country, lat, lon, landmark]
@@ -12,7 +14,7 @@ const SPOTS = [
   ['Santorini','圣托里尼','GR',36.39,25.46,'santorini'], ['Istanbul','伊斯坦布尔','TR',41.01,28.98,'mosque'],
   ['Moscow','莫斯科','RU',55.75,37.62,'basil'], ['Cairo','开罗','EG',30.04,31.24,'pyramid'],
   ['Marrakesh','马拉喀什','MA',31.63,-8.01,'mosque'], ['Dubai','迪拜','AE',25.20,55.27,'burj'],
-  ['Agra','阿格拉','IN',27.18,78.04,'taj'], ['Maldives','马尔代夫','MV',4.17,73.51,'bungalow'],
+  ['Agra','阿格拉','IN',27.18,78.04,'taj'], ['Malé','马累','MV',4.17,73.51,'bungalow'],
   ['Bali','巴厘岛','ID',-8.41,115.19,'pagoda'], ['Bangkok','曼谷','TH',13.76,100.50,'watarun'],
   ['Phuket','普吉岛','TH',7.88,98.39,'beach'], ['Singapore','新加坡','SG',1.29,103.85,'merlion'],
   ['Hong Kong','香港','HK',22.32,114.17,'skyline'], ['Shanghai','上海','CN',31.23,121.47,'pearl'],
@@ -31,14 +33,29 @@ const SPOTS = [
 export const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i').trim();
 const spots = SPOTS.map(([name, zh, cc, lat, lon, landmark]) => ({ name, zh, cc, lat, lon, landmark }));
-const toCity = ([name, cc, lat, lon]) => ({ name, cc, lat, lon, landmark: 'town' });
+const rowByName = new Map();
+for (const row of CITIES) if (!rowByName.has(`${row[1]}|${row[0]}`)) rowByName.set(`${row[1]}|${row[0]}`, row); // the biggest one with that name
+const zhByRow = new Map(ZH_CITIES.map(c => [rowByName.get(`${c.cc}|${c.name}`), c.zh[0]]));
+const cnByName = new Map();
+for (const c of CN_CITIES) cnByName.set(fold(c.name), [...(cnByName.get(fold(c.name)) || []), c]);
+/** For a city in China: the same city with its Chinese name and province. */
+const chinese = ([name, cc, lat, lon]) => (cc === 'CN' && cnByName.get(fold(name))?.find(c => distanceKm(c, { lat, lon }) < 40)) || null;
+const toCity = row => ({ name: row[0], zh: zhByRow.get(row) || '', cc: row[1], lat: row[2], lon: row[3], landmark: 'town', ...chinese(row) });
+const zhCities = ZH_CITIES.map(c => ({ names: c.zh, city: { ...toCity(rowByName.get(`${c.cc}|${c.name}`) || [c.name, c.cc, ...c.at]), zh: c.zh[0] } }));
 
 export const spotByName = name => spots.find(s => s.name === name);
 
 export function search(query, limit = 8) {
   const q = fold(query);
   if (!q) return spots.slice(0, limit);
-  const results = spots.filter(s => fold(s.name).includes(q) || s.zh.includes(q));
+  // Chinese names: "苏州市" also finds 苏州, and 尼斯 comes before 威尼斯
+  const zq = q.length > 2 ? q.replace(/市$/, '') : q;
+  const rank = names => Math.min(...names.map(n => (n === zq ? 0 : n.startsWith(zq) ? 1 : n.includes(zq) ? 2 : 9)));
+  const results = [
+    ...spots.map(s => ({ city: s, rank: fold(s.name).includes(q) ? 0 : rank([s.zh]) })),
+    ...zhCities.map(c => ({ city: c.city, rank: Math.min(rank(c.names), fold(c.city.name).startsWith(q) ? 3 : 9) })),
+    ...CN_CITIES.map(c => ({ city: c, rank: fold(c.name) === q ? 0 : rank([c.zh]) })),
+  ].filter(r => r.rank < 9).sort((a, b) => a.rank - b.rank).slice(0, limit).map(r => r.city);
   const duplicate = c => results.some(r => r.cc === c.cc && distanceKm(r, c) < 30);
   for (const test of [n => n.startsWith(q), n => n.includes(q)]) {
     for (const row of CITIES) {
@@ -48,6 +65,8 @@ export function search(query, limit = 8) {
       if (!duplicate(city)) results.push(city);
     }
   }
+  // Smaller places in China that the world list doesn't have
+  for (const c of CN_CITIES) if (results.length < limit && fold(c.name).startsWith(q) && !duplicate(c)) results.push({ ...c });
   return results;
 }
 
@@ -55,18 +74,44 @@ export function search(query, limit = 8) {
  * Online place search for everything the offline list doesn't know (small towns, Chinese names).
  * Uses the free Open-Meteo geocoding service. Only the typed text is sent; photos never leave the browser.
  */
-const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+const GEO = 'https://geocoding-api.open-meteo.com/v1/';
+const HAN = /\p{Script=Han}/u;
+const ask = async (path, params) => {
+  const res = await fetch(`${GEO}${path}?${new URLSearchParams({ format: 'json', ...params })}`);
+  if (!res.ok) throw new Error(`geocoding ${res.status}`);
+  return res.json();
+};
+const find = async (name, language) => (await ask('search', { name, count: 10, language })).results || [];
+const unique = list => [...new Map(list.map(r => [r.id, r])).values()];
+// Cities, towns and islands only: no countries, regions, airports ...
+const isTown = r => /^(PPL|ISL)/.test(r.feature_code || '');
+/** The service knows many villages that share a city's name. Leave them out, unless there is nothing else with that name. */
+const withoutVillages = (list, known) => {
+  const big = list.filter(r => r.population > 0);
+  return big.length || known ? big : list;
+};
+const byPeople = (a, b) => (b.population || 0) - (a.population || 0);
+
+/** The service only finds Chinese names in Chinese, and lists some cities only with their ending (大阪市, 箱根町). */
+async function findChinese(query) {
+  const names = [query, ...(/[市町]$/.test(query) ? [query.slice(0, -1)] : [`${query}市`, `${query}町`])].filter(n => n.length > 1);
+  const answers = await Promise.allSettled(names.map(n => find(n, 'zh')));
+  if (answers.every(a => a.status === 'rejected')) throw answers[0].reason;
+  const zh = withoutVillages(unique(answers.flatMap(a => a.value || [])).filter(isTown), search(query).length > 0).sort(byPeople).slice(0, 8);
+  // Look up the English names too, for the English version of the site
+  const en = await Promise.all(zh.map(r => ask('get', { id: r.id, language: 'en' }).catch(() => r)));
+  return { en, zh };
+}
+
 export async function searchOnline(query) {
-  const get = async language => {
-    const res = await fetch(`${GEO}?name=${encodeURIComponent(query)}&count=8&language=${language}&format=json`);
-    if (!res.ok) throw new Error(`geocoding ${res.status}`);
-    return (await res.json()).results || [];
-  };
-  const [en, zh] = await Promise.all([get('en'), get('zh').catch(() => [])]);
-  const zhById = new Map(zh.map(r => [r.id, r.name]));
-  return en.map(r => {
+  const { en, zh } = HAN.test(query) ? await findChinese(query)
+    : await Promise.all([find(query, 'en'), find(query, 'zh').catch(() => [])]).then(([en, zh]) => ({ en, zh }));
+  const zhById = new Map(zh.map(r => [r.id, r]));
+  const shortZh = name => (name.length > 2 && HAN.test(name) ? name.replace(/[市町]$/, '') : name);
+  return en.filter(r => isTown(r) && (r.country_code !== 'CN' || r.population > 0 || HAN.test(query))).map(r => {
     const place = {
-      name: r.name, zh: zhById.get(r.id) || '', cc: r.country_code || '',
+      name: r.name, zh: shortZh(zhById.get(r.id)?.name || ''), cc: r.country_code || '',
+      region: r.admin1 || '', regionZh: (zhById.get(r.id)?.admin1 || '').split(' or ')[0],
       lat: +r.latitude.toFixed(2), lon: +r.longitude.toFixed(2), landmark: 'town',
     };
     // Online services may call a known destination by a longer name (for example,
