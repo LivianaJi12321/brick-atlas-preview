@@ -5,13 +5,13 @@ import { OrbitControls } from '../../vendor/OrbitControls.js';
 import { createTerrain } from './terrain.js';
 import { buildLandmark } from './landmarks.js';
 import { buildTowerMesh } from './tower.js';
-import { BrickBuilder } from './bricks.js';
+import { BrickBuilder, brickMaterial, dimmableMaterial } from './bricks.js';
 import { toVector, toLatLon, surfaceQuaternion, isLand } from '../geo.js';
 import { GLOBE } from '../config.js';
 
 const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-export function createGlobe(canvas, { onSelectPlace, onPickSurface, onHover }) {
+export function createGlobe(canvas, { onSelectPlace, onPickSurface, onHover, onSpin }) {
   const R = GLOBE.radius;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -75,49 +75,87 @@ export function createGlobe(canvas, { onSelectPlace, onPickSurface, onHover }) {
   function baseplate(land) {
     const b = new BrickBuilder(), color = land ? '#c9dc8e' : '#eed99a';
     for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++)
-      if (x * x + z * z <= 19) b.studded(x, -1, z, 1, 1, 1, color);
+      if (x * x + z * z <= 13) b.studded(x, -1, z, 1, 1, 1, color);
     return b.mesh();
+  }
+
+  /** Fills the gap between the landmark and the ground or the sea. It stays down when the landmark rises. */
+  function foundation(land) {
+    return new BrickBuilder().box(0, -4, 0, 5, 3.1, 5, land ? '#a9d176' : '#eed99a').mesh();
   }
 
   /** An invisible cylinder around the model, so clicks don't slip through lattice towers. */
   const invisible = new THREE.MeshBasicMaterial({ visible: false });
   function hitArea(height) {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.4, height, 8), invisible);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(3, 4, height, 8), invisible);
     mesh.position.y = height / 2;
     return mesh;
   }
 
   /**
    * Redraw all landmarks from the list of places.
-   * floorsByPlace: Map(placeId -> [{ kind, palette }]) — one entry per photo, oldest first.
+   * floorsByPlace: Map(placeId -> [{ kind, palette, plate }]) — one entry per chosen photo, bottom first. plate = colour of its folder.
    */
   function setPlaces(places, floorsByPlace = new Map()) {
-    markers.children.forEach(g => g.children.forEach(mesh => mesh.geometry.dispose()));
+    markers.traverse(node => node.geometry?.dispose());
     markers.clear();
     const dirs = spread(places);
     places.forEach((place, i) => {
       const dir = dirs[i];
       const marker = new THREE.Group();
+      const model = new THREE.Group(); // everything you see; it rises while the pointer is on it
       const landmark = buildLandmark(place.landmark, hash(place.id));
       const tower = buildTowerMesh(floorsByPlace.get(place.id) || []);
       landmark.geometry.computeBoundingBox();
       let height = landmark.geometry.boundingBox.max.y;
-      marker.add(baseplate(isLand(place.lat, place.lon)), landmark);
+      const land = isLand(place.lat, place.lon), base = foundation(land);
+      model.add(landmark);
+      if (!tower) model.add(baseplate(land)); // a tower stands on the plate of its first folder
       if (tower) {
         // photo floors at the bottom, the famous landmark as the "roof ornament"
         landmark.position.y = tower.height;
         landmark.scale.setScalar(0.7);
         height = tower.height + height * 0.7;
-        marker.add(tower.mesh);
+        model.add(tower.mesh);
       }
-      marker.add(hitArea(height));
+      marker.add(model, base, hitArea(height)); // the hit area stays put, so the landmark can't slip away from the pointer
       marker.position.copy(dir).multiplyScalar(R + 0.36);
       marker.quaternion.copy(surfaceQuaternion(dir));
       marker.scale.setScalar(GLOBE.landmarkUnit);
-      marker.userData = { id: place.id, dir };
+      marker.userData = { id: place.id, dir, model, base, rise: 0, speed: 0 };
       markers.add(marker);
     });
     terrain.clearAround(dirs, GLOBE.minSeparation * 0.6);
+    paintMarkers();
+  }
+
+  // ---- search spotlight ------------------------------------------------
+  let lit = null;       // Set of place ids that stay bright, or null when nothing is searched
+  let dimming = 0;      // 0 = normal, 1 = fully dimmed (animated in the loop)
+
+  function paintMarkers() {
+    if (!lit) return; // everything brightens together, so materials can stay as they are
+    for (const marker of markers.children) {
+      const material = lit.has(marker.userData.id) ? brickMaterial : dimmableMaterial;
+      const { model, base } = marker.userData;
+      [base, ...model.children].forEach(mesh => { mesh.material = material; });
+    }
+  }
+
+  /** Keep these landmarks bright, dim the rest, and (unless turn is false) face them. Pass null to go back to normal. */
+  function spotlight(ids, { turn = true } = {}) {
+    lit = ids?.length ? new Set(ids) : null;
+    if (!lit) return;
+    paintMarkers();
+    if (!turn) return;
+    const dirs = markers.children.filter(g => lit.has(g.userData.id)).map(g => g.userData.dir);
+    if (!dirs.length) return;
+    // Face the middle of the group; if it is spread around the world, face the one nearest to the viewer
+    const middle = dirs.reduce((sum, d) => sum.add(d), new THREE.Vector3()).normalize();
+    const together = dirs.every(d => d.angleTo(middle) < 0.8);
+    const target = together ? middle : [...dirs].sort((a, b) => a.angleTo(camera.position) - b.angleTo(camera.position))[0];
+    const { lat, lon } = toLatLon(target);
+    flyTo(lat - 12, lon, homeDistance() * (together ? 0.75 : 1));
   }
 
   // ---- camera flights -------------------------------------------------
@@ -145,6 +183,7 @@ export function createGlobe(canvas, { onSelectPlace, onPickSurface, onHover }) {
     if (!marker) return;
     const { lat, lon } = toLatLon(marker.userData.dir);
     focused = true;
+    hovered = null;
     panelInset = inset;
     flyTo(lat - 27, lon, Math.min(40, 24 / Math.min(1, camera.aspect * 1.3)));
   }
@@ -160,6 +199,30 @@ export function createGlobe(canvas, { onSelectPlace, onPickSurface, onHover }) {
   addEventListener('resize', resize);
   resize();
   camera.position.setLength(homeDistance());
+
+  // ---- hover ----------------------------------------------------------
+  // The landmark under the pointer grows and lifts off the ground with a small bounce, then settles back.
+  const HOVER = { grow: 0.9, lift: 3, stiffness: 190, damping: 15 };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let hovered = null, lastFrame = performance.now();
+  function animateHover() {
+    const now = performance.now(), dt = Math.min(0.033, (now - lastFrame) / 1000);
+    lastFrame = now;
+    for (const { userData: m } of markers.children) {
+      const goal = m.id === hovered ? 1 : 0;
+      if (m.rise === goal && !m.speed) continue;
+      m.speed += ((goal - m.rise) * HOVER.stiffness - m.speed * HOVER.damping) * dt;
+      m.rise += m.speed * dt;
+      if (calm.matches || (Math.abs(goal - m.rise) < 0.001 && Math.abs(m.speed) < 0.01)) { m.rise = goal; m.speed = 0; }
+      m.model.scale.setScalar(1 + HOVER.grow * m.rise);
+      m.model.position.y = Math.max(0, HOVER.lift * m.rise); // never sinks into the ground
+    }
+  }
+  function hover(id, event) {
+    hovered = id;
+    canvas.style.cursor = id ? 'pointer' : 'grab';
+    onHover(id, event);
+  }
 
   // ---- pointer --------------------------------------------------------
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
@@ -187,12 +250,31 @@ export function createGlobe(canvas, { onSelectPlace, onPickSurface, onHover }) {
     else if (result) onPickSurface(toLatLon(result.point), e);
     else onPickSurface(null);
   });
-  canvas.addEventListener('pointermove', e => { if (!e.buttons) hoverQueued = e; else onHover(null); });
-  canvas.addEventListener('pointerleave', () => { hoverQueued = null; onHover(null); });
+  canvas.addEventListener('pointermove', e => { if (!e.buttons) hoverQueued = e; else hover(null); });
+  canvas.addEventListener('pointerleave', () => { hoverQueued = null; hover(null); });
+
+  // ---- spinning -------------------------------------------------------
+  // Tell the app each time the user has turned the globe by another small step (not for camera flights or idle turning)
+  const STEP = 0.07; // radians, about 4 degrees
+  const lastDir = camera.position.clone().normalize(), nowDir = new THREE.Vector3();
+  let turned = 0, lastStep = 0;
+  function trackSpin(byUser) {
+    nowDir.copy(camera.position).normalize();
+    const angle = nowDir.angleTo(lastDir);
+    lastDir.copy(nowDir);
+    if (!byUser) { turned = 0; return; }
+    turned += angle;
+    const now = performance.now();
+    if (turned < STEP || now - lastStep < 45) return;
+    turned = 0;
+    lastStep = now;
+    onSpin?.(Math.min(1, angle / 0.06)); // 0 = slow, 1 = fast
+  }
 
   // ---- loop -----------------------------------------------------------
   const spherical = new THREE.Spherical();
   renderer.setAnimationLoop(() => {
+    const flying = !!flight;
     if (flight) {
       const t = Math.min(1, (performance.now() - flight.start) / 1100);
       const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
@@ -201,6 +283,9 @@ export function createGlobe(canvas, { onSelectPlace, onPickSurface, onHover }) {
       camera.position.setFromSpherical(spherical);
       if (t === 1) flight = null;
     }
+    dimming += ((lit ? 1 : 0) - dimming) * 0.1;
+    terrain.setBrightness(1 - 0.8 * dimming);
+
     // Shift the picture so the chosen landmark sits in the space beside the panel
     offset.x += ((focused ? panelInset.x / 2 : 0) - offset.x) * 0.08;
     offset.y += ((focused ? panelInset.y / 2 - innerHeight * 0.35 : 0) - offset.y) * 0.08;
@@ -208,18 +293,18 @@ export function createGlobe(canvas, { onSelectPlace, onPickSurface, onHover }) {
 
     controls.rotateSpeed = Math.max(0.25, (camera.position.length() - R) / 30);
     controls.update();
+    trackSpin(!flying && !controls.autoRotate);
 
     // The sun follows the viewer so the side you look at is always lit
     sun.position.set(-14, 16, 18).applyQuaternion(camera.quaternion);
 
     if (hoverQueued) {
-      const result = pick(hoverQueued);
-      canvas.style.cursor = result?.id ? 'pointer' : 'grab';
-      onHover(result?.id ?? null, hoverQueued);
+      hover(pick(hoverQueued)?.id ?? null, hoverQueued);
       hoverQueued = null;
     }
+    animateHover();
     renderer.render(scene, camera);
   });
 
-  return { setPlaces, focusPlace, clearFocus, flyHome: () => flyTo(18, toLatLon(camera.position).lon, homeDistance()) };
+  return { setPlaces, spotlight, focusPlace, clearFocus, flyHome: () => flyTo(18, toLatLon(camera.position).lon, homeDistance()) };
 }

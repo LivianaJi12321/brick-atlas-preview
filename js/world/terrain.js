@@ -1,6 +1,6 @@
 // The planet itself: rings of tiles + studs, then scenery. All instanced for speed.
 import * as THREE from 'three';
-import { BrickBuilder, brickMaterial } from './bricks.js';
+import { BrickBuilder, dimmableMaterial } from './bricks.js';
 import { isLand, toVector, surfaceQuaternion, random } from '../geo.js';
 import { GLOBE, COLORS } from '../config.js';
 
@@ -100,7 +100,7 @@ export function createTerrain() {
   }
 
   const scenery = Object.entries(lists).map(([kind, items]) => {
-    const mesh = new THREE.InstancedMesh(shapes[kind], brickMaterial, items.length);
+    const mesh = new THREE.InstancedMesh(shapes[kind], dimmableMaterial, items.length);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     return { mesh, items };
@@ -121,5 +121,13 @@ export function createTerrain() {
   }
   clearAround([], 0);
 
-  return { group, solid: [base, tileMesh], clearAround };
+  const seaColor = base.material.color.clone();
+  /** 1 = normal daylight, lower = darker. */
+  function setBrightness(k) {
+    boxMat.color.setScalar(k);
+    dimmableMaterial.color.setScalar(k);
+    base.material.color.copy(seaColor).multiplyScalar(k);
+  }
+
+  return { group, solid: [base, tileMesh], clearAround, setBrightness };
 }

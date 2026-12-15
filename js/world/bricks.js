@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 
 export const brickMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+/** Same look, but it darkens during a "My places" search. Landmarks that match the search keep brickMaterial. */
+export const dimmableMaterial = brickMaterial.clone();
 
 /**
  * Collects coloured parts, then merges them into ONE geometry (one draw call).

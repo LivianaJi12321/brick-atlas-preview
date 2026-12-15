@@ -2,17 +2,11 @@
 import exifr from '../vendor/exifr.js';
 import { analyze } from './analyze.js';
 
-/** GPS and date from the photo's hidden EXIF data, if the camera wrote any. */
-async function readMeta(file) {
-  const [gps, tags] = await Promise.all([
-    exifr.gps(file).catch(() => null),
-    exifr.parse(file, ['DateTimeOriginal']).catch(() => null),
-  ]);
+/** Where the photo was taken, from its hidden EXIF data. The date is not read: the user chooses it. */
+async function readGps(file) {
+  const gps = await exifr.gps(file).catch(() => null);
   const valid = gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude) && (gps.latitude || gps.longitude);
-  return {
-    gps: valid ? { lat: gps.latitude, lon: gps.longitude } : null,
-    takenAt: tags?.DateTimeOriginal?.getTime?.() || 0,
-  };
+  return valid ? { lat: gps.latitude, lon: gps.longitude } : null;
 }
 
 function shrink(bitmap, maxSide, quality) {
@@ -26,16 +20,17 @@ function shrink(bitmap, maxSide, quality) {
 }
 
 /**
- * Returns { gps, takenAt, kind, palette, name, blob, thumb }. Throws if the browser can't open the image
+ * Returns { gps, kind, palette, name, blob, thumb }. Throws if the browser can't open the image
  * (typically HEIC outside Safari). Re-encoding also strips the hidden GPS data from the saved copy.
- * kind + palette come from analyze.js and decide which brick floor this photo becomes.
+ * kind comes from analyze.js and decides the shape of this photo's floor. palette is saved but not used at the moment:
+ * floors get random colours (see floors.js).
  */
 export async function processPhoto(file) {
-  const meta = await readMeta(file);
+  const gps = await readGps(file);
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {
     return {
-      ...meta,
+      gps,
       ...analyze(bitmap),
       name: file.name.replace(/\.[^.]+$/, ''),
       blob: await shrink(bitmap, 2000, 0.86),
